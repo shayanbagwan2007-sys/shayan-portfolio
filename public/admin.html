@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | Shayan Bagwan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen">
+
+    <!-- Login Container -->
+    <div id="loginView" class="flex min-h-screen items-center justify-center px-4">
+        <div class="bg-slate-900 border border-slate-800 p-8 rounded-lg w-full max-w-md shadow-xl">
+            <h2 class="text-2xl font-bold text-center text-white mb-6">Admin Panel Login</h2>
+            <form id="loginForm" class="space-y-4">
+                <div>
+                    <label class="block text-xs uppercase text-slate-400 mb-1">Username</label>
+                    <input type="text" id="username" required class="w-full bg-slate-950 border border-slate-800 rounded px-4 py-2 text-slate-200 focus:outline-none focus:border-teal-400">
+                </div>
+                <div>
+                    <label class="block text-xs uppercase text-slate-400 mb-1">Password</label>
+                    <input type="password" id="password" required class="w-full bg-slate-950 border border-slate-800 rounded px-4 py-2 text-slate-200 focus:outline-none focus:border-teal-400">
+                </div>
+                <button type="submit" class="w-full py-2 bg-teal-500 hover:bg-teal-600 text-slate-950 font-bold rounded uppercase tracking-wider transition-all">
+                    Sign In
+                </button>
+                <p id="loginError" class="text-red-400 text-sm text-center hidden mt-2"></p>
+            </form>
+        </div>
+    </div>
+
+    <!-- Dashboard Container (Hidden by default) -->
+    <div id="dashboardView" class="hidden">
+        <!-- Dashboard Nav -->
+        <nav class="bg-slate-900 border-b border-slate-800 h-16">
+            <div class="max-w-6xl mx-auto px-4 h-full flex items-center justify-between">
+                <span class="font-bold text-teal-400 text-lg">Shayan Portfolio Admin</span>
+                <button id="logoutBtn" class="px-4 py-1.5 border border-slate-700 hover:border-red-500 text-slate-300 hover:text-red-400 rounded text-sm transition-all">
+                    Logout
+                </button>
+            </div>
+        </nav>
+
+        <!-- Messages Dashboard -->
+        <main class="max-w-6xl mx-auto px-4 py-10">
+            <div class="flex items-center justify-between mb-8">
+                <div>
+                    <h1 class="text-3xl font-bold text-white">Client Inquiries</h1>
+                    <p class="text-slate-400 text-sm">Review client messages received through your portfolio contact form.</p>
+                </div>
+                <button id="refreshBtn" class="p-2 bg-slate-900 hover:bg-slate-800 rounded border border-slate-800 text-slate-300">
+                    <i class="fas fa-sync-alt"></i> Refresh
+                </button>
+            </div>
+
+            <!-- Messages List -->
+            <div id="messagesContainer" class="space-y-4">
+                <div class="text-center text-slate-500 py-12">Loading messages...</div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Admin Logic -->
+    <script>
+        const loginView = document.getElementById('loginView');
+        const dashboardView = document.getElementById('dashboardView');
+        const loginForm = document.getElementById('loginForm');
+        const loginError = document.getElementById('loginError');
+        const logoutBtn = document.getElementById('logoutBtn');
+        const refreshBtn = document.getElementById('refreshBtn');
+        const messagesContainer = document.getElementById('messagesContainer');
+
+        let sessionToken = localStorage.getItem('adminToken');
+
+        // Check if token exists on startup
+        if (sessionToken) {
+            showDashboard();
+        }
+
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            loginError.classList.add('hidden');
+
+            try {
+                const res = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    localStorage.setItem('adminToken', data.token);
+                    sessionToken = data.token;
+                    showDashboard();
+                } else {
+                    throw new Error(data.error || "Login credentials failed.");
+                }
+            } catch (err) {
+                loginError.innerText = err.message;
+                loginError.classList.remove('hidden');
+            }
+        });
+
+        logoutBtn.addEventListener('click', () => {
+            localStorage.removeItem('adminToken');
+            sessionToken = null;
+            location.reload();
+        });
+
+        refreshBtn.addEventListener('click', loadMessages);
+
+        function showDashboard() {
+            loginView.classList.add('hidden');
+            dashboardView.classList.remove('hidden');
+            loadMessages();
+        }
+
+        async function loadMessages() {
+            messagesContainer.innerHTML = '<div class="text-center text-slate-500 py-12"><i class="fas fa-spinner fa-spin mr-2"></i>Loading messages...</div>';
+            
+            try {
+                const res = await fetch('/api/messages', {
+                    headers: {
+                        'Authorization': `Bearer ${sessionToken}`
+                    }
+                });
+
+                if (res.status === 403) {
+                    // Invalid/expired mock token
+                    localStorage.removeItem('adminToken');
+                    location.reload();
+                    return;
+                }
+
+                const messages = await res.json();
+                renderMessages(messages);
+            } catch (err) {
+                messagesContainer.innerHTML = `<div class="text-center text-red-400 py-12">Failed to load messages: ${err.message}</div>`;
+            }
+        }
+
+        function renderMessages(messages) {
+            if (!messages || messages.length === 0) {
+                messagesContainer.innerHTML = `
+                    <div class="text-center bg-slate-900 border border-slate-800 rounded-lg p-12 text-slate-500">
+                        <i class="fas fa-inbox text-4xl mb-3 text-slate-700"></i>
+                        <p>No messages have been submitted yet.</p>
+                    </div>`;
+                return;
+            }
+
+            messagesContainer.innerHTML = messages.map(msg => `
+                <div class="bg-slate-900 border border-slate-800 rounded-lg p-6 relative">
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <h3 class="font-bold text-white text-lg">${escapeHTML(msg.name)}</h3>
+                            <a href="mailto:${escapeHTML(msg.email)}" class="text-teal-400 text-sm hover:underline">${escapeHTML(msg.email)}</a>
+                        </div>
+                        <span class="text-xs text-slate-500">${escapeHTML(msg.timestamp)}</span>
+                    </div>
+                    <p class="text-slate-300 text-sm mt-4 bg-slate-950 p-4 rounded border border-slate-950 whitespace-pre-wrap">${escapeHTML(msg.message)}</p>
+                </div>
+            `).join('');
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+            );
+        }
+    </script>
+</body>
+</html>
